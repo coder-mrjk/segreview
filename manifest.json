@@ -2,7 +2,7 @@
   "name": "SegreView",
   "short_name": "SegreView",
   "description": "Your household's live view into SegreGo — points, EcoSpin, and disposal history.",
-  "start_url": "./segreview.html",
+  "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#f7f5ee",
   "theme_color": "#16281c",
