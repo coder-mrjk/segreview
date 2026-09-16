@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#16281c">
+<title>SegreView</title>
+<link rel="icon" type="image/png" href="logo.png">
+<link rel="apple-touch-icon" href="logo.png">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700;9..144,800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #17241a; --ink-soft: #57685c; --paper: #f7f5ee; --card: #ffffff;
+    --line: #e1ddcf; --moss: #2e5339; --moss-deep: #16281c; --moss-light: #e3ecdf; --moss-text: #1f3a26;
+    --clay: #b5622e; --clay-light: #f4e3d4; --clay-text: #7a3f18;
+    --danger: #a3352d; --danger-light: #f6dcd9; --danger-text: #7a2620;
+    --gold: #c79b2e; --gold-light: #f7edd0; --gold-text: #7d5e14;
+    --display: 'Fraunces', Georgia, serif;
+    --body: 'Inter', system-ui, -apple-system, sans-serif;
+    --shadow-sm: 0 1px 3px rgba(20,32,22,.06), 0 1px 2px rgba(20,32,22,.04);
+    --shadow-md: 0 10px 28px rgba(20,32,22,.10);
+    --shadow-lg: 0 18px 45px rgba(15,25,18,.30);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink); font-family: var(--body);
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input { font-family: var(--body); }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .screen { display: none; min-height: 100vh; }
+  .screen.active { display: block; }
+
+  /* ============ Shared brand mark (used in all 3 screens) ============ */
+  .mark { position: relative; overflow: hidden; }
+  .mark img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .mark .mark-fallback {
+    display: none; position: absolute; inset: 0; align-items: center; justify-content: center;
+    font-family: var(--display); font-weight: 700;
+  }
+
+  /* ============ Shared "hero auth" chrome (Connect + Login) ============ */
+  .hero-wrap {
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; padding: 32px 20px;
+    background:
+      radial-gradient(1100px 480px at 18% -8%, rgba(199,155,46,0.16), transparent 58%),
+      radial-gradient(900px 420px at 100% 110%, rgba(199,155,46,0.10), transparent 55%),
+      linear-gradient(170deg, var(--moss-deep), var(--moss) 60%, #21432c);
+    position: relative; overflow: hidden;
+  }
+  .hero-wrap::before {
+    content: ""; position: absolute; inset: 0; opacity: .06; pointer-events: none;
+    background-image: radial-gradient(circle, #fff 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+  .wordmark { display: flex; align-items: center; gap: 13px; margin-bottom: 36px; position: relative; z-index: 1; }
+  .wordmark .mark {
+    width: 48px; height: 48px; border-radius: 14px; background: var(--gold);
+    color: var(--moss-deep); box-shadow: var(--shadow-lg); flex-shrink: 0;
+  }
+  .wordmark .mark .mark-fallback { font-size: 23px; }
+  .wordmark .name { font-family: var(--display); font-weight: 600; font-size: 26px; color: #fff; letter-spacing: .2px; }
+  .wordmark .tag { font-size: 11.5px; color: rgba(255,255,255,.62); margin-top: -2px; }
+
+  .auth-card {
+    width: 100%; max-width: 388px; background: var(--card); border-radius: 22px;
+    padding: 32px 30px 28px; box-shadow: var(--shadow-lg);
+    position: relative; z-index: 1;
+  }
+  .auth-card h2 { font-family: var(--display); font-size: 23px; font-weight: 600; margin: 0 0 6px; letter-spacing: -.2px; }
+  .auth-card p.sub { font-size: 13.5px; color: var(--ink-soft); margin: 0 0 24px; line-height: 1.55; }
+  .field { margin-bottom: 15px; }
+  .field label { display: block; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); margin-bottom: 6px; }
+  .field input {
+    width: 100%; padding: 13px 14px; border-radius: 11px; border: 1.5px solid var(--line);
+    font-size: 15px; background: var(--paper); color: var(--ink); transition: border-color .15s, background .15s;
+  }
+  .field input:focus { border-color: var(--moss); background: #fff; }
+  .primary-btn {
+    width: 100%; background: var(--moss); color: #fff; border: none; border-radius: 11px;
+    padding: 14px 16px; font-size: 15px; font-weight: 700; cursor: pointer; margin-top: 6px;
+    transition: transform .08s, background .15s;
+  }
+  .primary-btn:hover { background: var(--moss-deep); }
+  .primary-btn:active { transform: translateY(1px); }
+  .primary-btn:disabled { opacity: .55; cursor: not-allowed; }
+  .form-error {
+    display: none; font-size: 13px; font-weight: 600; color: var(--danger-text);
+    background: var(--danger-light); padding: 11px 13px; border-radius: 9px; margin-top: 15px;
+  }
+  .form-error.show { display: block; }
+  .status-row { display: flex; align-items: center; gap: 8px; margin-top: 17px; font-size: 12.5px; color: var(--ink-soft); }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); flex-shrink: 0; transition: background .15s; }
+  .status-dot.ok { background: var(--moss); }
+  .hero-foot { margin-top: 24px; font-size: 12px; color: rgba(255,255,255,.5); position: relative; z-index: 1; }
+  .hero-foot a { text-decoration: underline; text-underline-offset: 2px; }
+
+  /* ============ Dashboard screen ============ */
+  .dash-topbar {
+    background: linear-gradient(160deg, var(--moss-deep), var(--moss) 75%); color: #fff;
+    padding: 22px 20px 66px;
+  }
+  .dash-topbar .row1 { display: flex; justify-content: space-between; align-items: center; max-width: 920px; margin: 0 auto; }
+  .dash-brand { display: flex; align-items: center; gap: 11px; }
+  .dash-brand .mark {
+    width: 34px; height: 34px; border-radius: 10px; background: var(--gold); color: var(--moss-deep);
+  }
+  .dash-brand .mark .mark-fallback { font-size: 17px; }
+  .dash-brand .name { font-family: var(--display); font-weight: 600; font-size: 18px; }
+  .logout-btn {
+    background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.25);
+    border-radius: 9px; padding: 8px 14px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  }
+  .logout-btn:hover { background: rgba(255,255,255,.2); }
+  .dash-topbar .row2 { max-width: 920px; margin: 11px auto 0; font-size: 12.5px; color: rgba(255,255,255,.68); font-weight: 500; }
+
+  .wrap { max-width: 920px; margin: 0 auto; padding: 0 20px 60px; }
+
+  /* ---------- Bento grid ---------- */
+  .bento { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; margin-top: -46px; position: relative; z-index: 2; }
+  .span-2 { grid-column: span 2; }
+  .span-3 { grid-column: span 3; }
+  .span-4 { grid-column: span 4; }
+  .span-6 { grid-column: span 6; }
+  @media (max-width: 760px) {
+    .bento [class*="span-"] { grid-column: span 6; }
+  }
+
+  .card { background: var(--card); border-radius: 18px; box-shadow: var(--shadow-md); border: 1px solid var(--line); }
+
+  /* Points hero */
+  .points-hero { padding: 26px 28px 24px; }
+  .points-hero .hh-name { font-size: 14px; font-weight: 600; color: var(--ink-soft); margin: 0 0 4px; }
+  .points-hero .live-tag {
+    display: inline-block; margin-top: 6px; background: var(--moss-light); color: var(--moss-text);
+    padding: 5px 13px; border-radius: 999px; font-size: 12px; font-weight: 700;
+  }
+  .points-hero .live-tag.tapped { background: var(--gold-light); color: var(--gold-text); }
+  .points-hero .big-row { display: flex; align-items: baseline; gap: 11px; margin-top: 10px; }
+  .points-hero .big-num { font-family: var(--display); font-size: 58px; font-weight: 700; line-height: 1; color: var(--moss-deep); letter-spacing: -1px; }
+  .points-hero .big-label { font-size: 14px; color: var(--ink-soft); font-weight: 600; }
+
+  /* Small stat cards */
+  .stat { padding: 18px 19px; display: flex; flex-direction: column; justify-content: space-between; min-height: 96px; }
+  .stat .label { font-size: 12px; color: var(--ink-soft); font-weight: 600; }
+  .stat .value { font-size: 22px; font-weight: 700; margin-top: 6px; font-family: var(--display); overflow-wrap: anywhere; word-break: break-word; line-height: 1.15; }
+  .stat .value.text-val { font-family: var(--body); font-size: 15.5px; font-weight: 700; }
+  .stat.warn .value { color: var(--danger-text); }
+
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
+  .tag.bio { background: var(--moss-light); color: var(--moss-text); }
+  .tag.nonbio { background: var(--clay-light); color: var(--clay-text); }
+  .tag.haz { background: var(--danger-light); color: var(--danger-text); }
+  .tag.nonwaste { background: #ece9db; color: var(--ink-soft); }
+  .tag.spin { background: var(--gold-light); color: var(--gold-text); }
+  .tag.compost { background: var(--moss-light); color: var(--moss-text); }
+
+  /* EcoSpin card */
+  .spin-card { padding: 26px 24px; text-align: center; background: linear-gradient(180deg, #fff, var(--gold-light) 130%); }
+  .spin-card .spin-title { font-family: var(--display); font-size: 19px; font-weight: 600; color: var(--moss-deep); }
+  .spin-card .spin-subtitle { font-size: 12px; color: var(--ink-soft); margin-top: 3px; }
+  .wheel-wrap { position: relative; width: 176px; height: 176px; margin: 18px auto 16px; }
+  .wheel-pointer { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 11px solid transparent; border-right: 11px solid transparent; border-top: 18px solid var(--clay); z-index: 3; filter: drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
+  .wheel { width: 100%; height: 100%; border-radius: 50%; position: relative; background: conic-gradient(var(--moss) 0deg 90deg, var(--gold) 90deg 180deg, var(--clay) 180deg 270deg, var(--moss-text) 270deg 360deg); box-shadow: 0 0 0 5px #fff, 0 0 0 8px var(--gold), 0 10px 22px rgba(27,43,34,0.18); transition: transform 3.4s cubic-bezier(0.13,0.74,0.1,1); }
+  .wheel-label { position: absolute; top: 50%; left: 50%; width: 74px; margin-left: -37px; margin-top: -19px; text-align: center; font-size: 10px; font-weight: 700; color: #fff; line-height: 1.25; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+  .wheel-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 40px; height: 40px; border-radius: 50%; background: #fff; border: 3px solid var(--gold); display: flex; align-items: center; justify-content: center; font-size: 16px; z-index: 3; }
+  .spin-btn { background: var(--gold); color: var(--moss-deep); border: none; border-radius: 999px; padding: 13px 32px; font-size: 14.5px; font-weight: 800; cursor: pointer; box-shadow: 0 4px 0 var(--gold-text); transition: transform .05s, box-shadow .05s; }
+  .spin-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--gold-text); }
+  .spin-btn:disabled { opacity: .5; cursor: not-allowed; box-shadow: 0 4px 0 var(--line); }
+  .spin-cost-note { font-size: 11.5px; color: var(--ink-soft); margin-top: 13px; line-height: 1.5; }
+  .spin-result { margin-top: 14px; padding: 11px; border-radius: 10px; font-size: 13.5px; font-weight: 700; display: none; }
+  .spin-result.win { display: block; background: var(--moss-light); color: var(--moss-text); }
+  .spin-result.err { display: block; background: var(--danger-light); color: var(--danger-text); }
+
+  /* Compost card */
+  .compost-card { padding: 26px 24px; }
+  .compost-card h3 { font-family: var(--display); font-weight: 600; margin: 0 0 4px; font-size: 18px; }
+  .compost-card p.desc { font-size: 12px; color: var(--ink-soft); margin: 0 0 18px; }
+  .compost-stat-row { display: flex; gap: 10px; margin-bottom: 18px; }
+  .compost-stat { flex: 1; background: var(--moss-light); border-radius: 11px; padding: 11px 13px; }
+  .compost-stat .v { font-size: 18px; font-weight: 800; color: var(--moss-text); font-family: var(--display); }
+  .compost-stat .l { font-size: 11px; color: var(--ink-soft); }
+  .withdraw-row { display: flex; gap: 8px; align-items: center; }
+  .withdraw-row input { flex: 1; padding: 12px 13px; border-radius: 10px; border: 1.5px solid var(--line); font-size: 14px; }
+  .withdraw-row button { background: var(--moss); color: #fff; border: none; border-radius: 10px; padding: 12px 18px; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .withdraw-row button:disabled { opacity: .5; cursor: not-allowed; }
+  .withdraw-cost-preview { font-size: 12px; color: var(--ink-soft); margin-top: 9px; min-height: 16px; }
+  .withdraw-result { margin-top: 11px; font-size: 13px; font-weight: 700; display: none; padding: 10px; border-radius: 9px; }
+  .withdraw-result.ok { display: block; background: var(--moss-light); color: var(--moss-text); }
+  .withdraw-result.err { display: block; background: var(--danger-light); color: var(--danger-text); }
+
+  /* Pavement + Non-waste strip cards */
+  .strip-card { display: flex; gap: 14px; align-items: center; padding: 19px 21px; }
+  .strip-card .icon { font-size: 26px; line-height: 1; flex-shrink: 0; }
+  .strip-card .body h3 { font-family: var(--display); font-size: 15px; font-weight: 600; margin: 0 0 3px; }
+  .strip-card .body p { font-size: 12px; color: var(--ink-soft); margin: 0; line-height: 1.45; }
+  .strip-card.pavement { background: linear-gradient(120deg, var(--clay-light), #fff 70%); }
+  .strip-card.pavement .body h3 { color: var(--clay-text); }
+  .strip-card.nonwaste { background: var(--danger-light); }
+  .strip-card.nonwaste .body h3, .strip-card.nonwaste .body p { color: var(--danger-text); }
+  .strip-card .figure { margin-left: auto; text-align: right; flex-shrink: 0; }
+  .strip-card .figure .n { font-family: var(--display); font-size: 26px; font-weight: 700; }
+  .strip-card .figure .u { display: block; font-size: 10.5px; font-weight: 600; opacity: .8; }
+  .coming-soon-badge { display: inline-block; font-size: 10.5px; font-weight: 700; color: var(--clay-text); background: var(--clay-light); padding: 2px 9px; border-radius: 999px; margin-bottom: 6px; }
+
+  /* History + lifetime panels */
+  .panel { padding: 22px 24px; }
+  .panel h2 { font-family: var(--display); font-size: 18px; margin: 0 0 4px; font-weight: 600; }
+  .panel p.desc { font-size: 12.5px; color: var(--ink-soft); margin: 0 0 16px; }
+
+  table.log { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.log th { text-align: left; font-size: 11px; color: var(--ink-soft); font-weight: 700; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+  table.log td { padding: 12px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.log td .clock-time { font-weight: 600; }
+  table.log td .rel-time { display: block; font-size: 11px; color: var(--ink-soft); margin-top: 1px; }
+  .empty-note { font-size: 13px; color: var(--ink-soft); text-align: center; padding: 26px 10px; }
+
+  .lifetime-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px,1fr)); gap: 12px; }
+  .lifetime-grid .li { background: var(--paper); border-radius: 11px; padding: 13px 15px; }
+  .lifetime-grid .li .v { font-family: var(--display); font-size: 19px; font-weight: 700; }
+  .lifetime-grid .li .l { font-size: 11px; color: var(--ink-soft); margin-top: 2px; }
+</style>
+</head>
+<body>
+
+<!-- ============ SCREEN 1: CONNECT ============ -->
+<div class="screen active" id="screen-connect">
+  <div class="hero-wrap">
+    <div class="wordmark">
+      <div class="mark">
+        <img src="logo.png" alt="SegreView" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+        <span class="mark-fallback">S</span>
+      </div>
+      <div>
+        <div class="name">SegreView</div>
+        <div class="tag">Your household, live from SegreGo</div>
+      </div>
+    </div>
+    <div class="auth-card">
+      <h2>Connect to your robot</h2>
+      <p class="sub">Enter the R4's IP address — it's printed on its Serial Monitor when it boots and joins WiFi.</p>
+      <div class="field">
+        <label for="r4-ip">R4 IP address</label>
+        <input id="r4-ip" placeholder="e.g. 10.216.221.50" inputmode="decimal" autocomplete="off" />
+      </div>
+      <button class="primary-btn" id="connect-btn">Connect</button>
+      <div class="status-row">
+        <span class="status-dot" id="connect-status-dot"></span>
+        <span id="connect-status-text">Not connected</span>
+      </div>
+      <div class="form-error" id="connect-error"></div>
+    </div>
+    <div class="hero-foot">SegreGate · SegreGo · SegreView — one system</div>
+  </div>
+</div>
+
+<!-- ============ SCREEN 2: LOGIN ============ -->
+<div class="screen" id="screen-login">
+  <div class="hero-wrap">
+    <div class="wordmark">
+      <div class="mark">
+        <img src="logo.png" alt="SegreView" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+        <span class="mark-fallback">S</span>
+      </div>
+      <div>
+        <div class="name">SegreView</div>
+        <div class="tag">Sign in to your household</div>
+      </div>
+    </div>
+    <div class="auth-card">
+      <h2>Welcome back</h2>
+      <p class="sub">Sign in to see your points, EcoSpin, and disposal history.</p>
+      <form id="login-form">
+        <div class="field">
+          <label for="login-email">Email</label>
+          <input id="login-email" type="email" placeholder="you@email.com" autocomplete="username" />
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <input id="login-password" type="password" placeholder="••••••••" autocomplete="current-password" />
+        </div>
+        <button class="primary-btn" type="submit">Sign in</button>
+        <div class="form-error" id="login-error">That email/password doesn't match a household. Check both and try again.</div>
+      </form>
+    </div>
+    <div class="hero-foot">Connected to <span id="login-r4-ip-note">—</span> · <a href="#" id="back-to-connect">change R4 IP</a></div>
+  </div>
+</div>
+
+<!-- ============ SCREEN 3: DASHBOARD ============ -->
+<div class="screen" id="screen-dashboard">
+  <div class="dash-topbar">
+    <div class="row1">
+      <div class="dash-brand">
+        <div class="mark">
+          <img src="logo.png" alt="SegreView" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+          <span class="mark-fallback">S</span>
+        </div>
+        <div class="name">SegreView</div>
+      </div>
+      <button class="logout-btn" id="logout-btn">Sign out</button>
+    </div>
+    <div class="row2" id="live-clock">—</div>
+  </div>
+
+  <div class="wrap">
+    <div class="bento">
+
+      <div class="card points-hero span-6">
+        <p class="hh-name" id="hh-name">—</p>
+        <span class="live-tag" id="tap-status">No card tapped right now</span>
+        <div class="big-row">
+          <div class="big-num" id="hero-points">0</div>
+          <div class="big-label">reward points</div>
+        </div>
+      </div>
+
+      <div class="card stat span-2">
+        <div class="label">Type of waste (latest)</div>
+        <div class="value text-val" id="stat-latest-type">—</div>
+      </div>
+      <div class="card stat span-2">
+        <div class="label">Weight (latest)</div>
+        <div class="value" id="stat-latest-weight">—</div>
+      </div>
+      <div class="card stat span-2">
+        <div class="label">Total weight disposed</div>
+        <div class="value" id="stat-weight">0 g</div>
+      </div>
+
+      <div class="card spin-card span-3">
+        <div class="spin-title">EcoSpin</div>
+        <div class="spin-subtitle">A fair rewarding system — every spin pays out</div>
+        <div class="wheel-wrap">
+          <div class="wheel-pointer"></div>
+          <div class="wheel" id="eco-wheel">
+            <div class="wheel-label" style="transform: rotate(45deg) translate(0,-68px) rotate(-45deg);">EB Bill<br>Credit</div>
+            <div class="wheel-label" style="transform: rotate(135deg) translate(0,-68px) rotate(-135deg);">Water Bill<br>Credit</div>
+            <div class="wheel-label" style="transform: rotate(225deg) translate(0,-68px) rotate(-225deg);">Grocery<br>Voucher</div>
+            <div class="wheel-label" style="transform: rotate(315deg) translate(0,-68px) rotate(-315deg);">Cash<br>Reward</div>
+          </div>
+          <div class="wheel-center">🎡</div>
+        </div>
+        <button class="spin-btn" id="spin-btn">Spin (−20 pts)</button>
+        <div class="spin-cost-note">Every spin returns a real household benefit worth exactly what you disposed. Only which offer is random.</div>
+        <div class="spin-result" id="spin-result"></div>
+      </div>
+
+      <div class="card compost-card span-3">
+        <h3>Manure withdrawal</h3>
+        <p class="desc">5 points per 10 g — enter an amount to see the cost.</p>
+        <div class="compost-stat-row">
+          <div class="compost-stat">
+            <div class="v" id="compost-points">0</div>
+            <div class="l">points available</div>
+          </div>
+          <div class="compost-stat">
+            <div class="v" id="compost-withdrawn">0 g</div>
+            <div class="l">withdrawn (lifetime)</div>
+          </div>
+        </div>
+        <div class="withdraw-row">
+          <input id="withdraw-grams" type="number" min="1" placeholder="Grams, e.g. 100" />
+          <button id="withdraw-btn">Withdraw</button>
+        </div>
+        <div class="withdraw-cost-preview" id="withdraw-cost-preview"></div>
+        <div class="withdraw-result" id="withdraw-result"></div>
+      </div>
+
+      <div class="card strip-card pavement span-3">
+        <div class="icon">🧱</div>
+        <div class="body">
+          <span class="coming-soon-badge">Coming soon</span>
+          <h3>Pavement blocks</h3>
+          <p><span id="pavement-count">0</span> non-biodegradable items diverted so far for the planned pavement-block program.</p>
+        </div>
+      </div>
+
+      <div class="card strip-card nonwaste span-3">
+        <div class="body">
+          <h3>Non-waste notice</h3>
+          <p>Items tapped in that weren't real waste — each one costs points.</p>
+        </div>
+        <div class="figure">
+          <span class="n" id="nonwaste-count">0</span>
+          <span class="u" id="nonwaste-points-lost">0 pts lost</span>
+        </div>
+      </div>
+
+      <div class="card panel span-6">
+        <h2>Disposal history</h2>
+        <table class="log">
+          <thead><tr><th>Time</th><th>Category</th><th>Weight</th></tr></thead>
+          <tbody id="log-body"></tbody>
+        </table>
+        <div class="empty-note" id="log-empty" style="display:none;">No disposals yet. Once SegreGo visits and something's tapped in and classified, it'll show up here.</div>
+      </div>
+
+      <div class="card panel span-6">
+        <h2>Lifetime stats</h2>
+        <div class="lifetime-grid">
+          <div class="li"><div class="v" id="life-earned">0</div><div class="l">points earned</div></div>
+          <div class="li"><div class="v" id="life-spent">0</div><div class="l">points spent</div></div>
+          <div class="li"><div class="v" id="life-bio">0</div><div class="l">biodegradable items</div></div>
+          <div class="li"><div class="v" id="life-nonbio">0</div><div class="l">non-biodegradable items</div></div>
+          <div class="li"><div class="v" id="life-haz">0</div><div class="l">hazardous items</div></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+  // ============ Hardcoded accounts ============
+  const ACCOUNTS = {
+    "tonightgamermrjk@gmail.com": { password: "Karthi@161212", name: "Karthi", householdId: "PPM-0001" },
+    "prasannakumar.agm1234567890@gmail.com": { password: "Pras7ACooper", name: "Prasanna", householdId: "PPM-1612" },
+  };
+  const NONWASTE_PENALTY = 10; // must match the R4 firmware constant
+
+  let r4Base = "";
+  let pollTimer = null;
+  let lastData = null;
+  let currentAccount = null; // { name, householdId }
+  let wheelRotation = 0;
+
+  const spinOffers = ["EB Bill Credit", "Water Bill Credit", "Grocery Voucher", "Cash Reward"];
+  const catMeta = {
+    biodegradable: { label: "Biodegradable", tagClass: "bio" },
+    non_biodegradable: { label: "Non-biodegradable", tagClass: "nonbio" },
+    hazardous: { label: "Hazardous", tagClass: "haz" },
+    not_waste: { label: "Not waste", tagClass: "nonwaste" },
+    eco_spin: { label: "EcoSpin", tagClass: "spin" },
+    compost_withdraw: { label: "Manure withdrawn", tagClass: "compost" },
+  };
+
+  function showScreen(id) {
+    document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+    document.getElementById(id).classList.add("active");
+  }
+
+  // ---------- Live clock (dashboard header) ----------
+  function updateClock() {
+    const el = document.getElementById("live-clock");
+    if (!el) return;
+    const now = new Date();
+    const dateStr = now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+    const timeStr = now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    el.textContent = `${dateStr} · ${timeStr}`;
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  // ---------- Screen 1: Connect ----------
+  document.getElementById("connect-btn").addEventListener("click", async () => {
+    const ip = document.getElementById("r4-ip").value.trim();
+    const errBox = document.getElementById("connect-error");
+    errBox.classList.remove("show");
+    if (!ip) return;
+
+    document.getElementById("connect-status-text").textContent = "Checking...";
+    try {
+      const res = await fetch(`http://${ip}/`, { cache: "no-store" });
+      if (!res.ok) throw new Error("bad response");
+      await res.json();
+      r4Base = `http://${ip}`;
+      document.getElementById("connect-status-dot").classList.add("ok");
+      document.getElementById("connect-status-text").textContent = "Connected";
+      document.getElementById("login-r4-ip-note").textContent = ip;
+      setTimeout(() => showScreen("screen-login"), 350);
+    } catch (err) {
+      document.getElementById("connect-status-dot").classList.remove("ok");
+      document.getElementById("connect-status-text").textContent = "Not connected";
+      errBox.textContent = "Couldn't reach that IP. Check it matches the R4's Serial Monitor and that this device is on the same WiFi.";
+      errBox.classList.add("show");
+    }
+  });
+
+  // ---------- Screen 2: Login ----------
+  document.getElementById("back-to-connect").addEventListener("click", (e) => {
+    e.preventDefault();
+    showScreen("screen-connect");
+  });
+
+  document.getElementById("login-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const email = document.getElementById("login-email").value.trim().toLowerCase();
+    const password = document.getElementById("login-password").value;
+    const errBox = document.getElementById("login-error");
+    const match = Object.keys(ACCOUNTS).find(k => k.toLowerCase() === email);
+
+    if (match && ACCOUNTS[match].password === password) {
+      currentAccount = ACCOUNTS[match];
+      errBox.classList.remove("show");
+      document.getElementById("login-password").value = "";
+      showScreen("screen-dashboard");
+      if (pollTimer) clearInterval(pollTimer);
+      poll();
+      pollTimer = setInterval(poll, 1500);
+    } else {
+      errBox.classList.add("show");
+    }
+  });
+
+  // ---------- Screen 3: Dashboard ----------
+  document.getElementById("logout-btn").addEventListener("click", () => {
+    currentAccount = null;
+    if (pollTimer) clearInterval(pollTimer);
+    document.getElementById("login-email").value = "";
+    showScreen("screen-login");
+  });
+
+  async function poll() {
+    if (!r4Base || !currentAccount) return;
+    try {
+      const res = await fetch(`${r4Base}/`, { cache: "no-store" });
+      if (!res.ok) throw new Error("bad response");
+      lastData = await res.json();
+      render();
+    } catch (err) {
+      // Silent on the dashboard itself — a transient miss just skips a refresh tick.
+    }
+  }
+
+  function formatClockTime(secondsAgo) {
+    const t = new Date(Date.now() - secondsAgo * 1000);
+    return t.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function render() {
+    if (!lastData || !currentAccount) return;
+    const hh = lastData.households.find(h => h.id === currentAccount.householdId);
+    if (!hh) return;
+
+    document.getElementById("hh-name").textContent = currentAccount.name;
+
+    const tapTag = document.getElementById("tap-status");
+    if (lastData.currentHousehold === hh.id) {
+      tapTag.textContent = "SegreGo is here — waiting for item";
+      tapTag.classList.add("tapped");
+    } else {
+      tapTag.textContent = "No card tapped right now";
+      tapTag.classList.remove("tapped");
+    }
+
+    document.getElementById("hero-points").textContent = hh.points;
+    document.getElementById("stat-weight").textContent = `${hh.weightSincePowerOn.toLocaleString()} g`;
+
+    const disposals = hh.log.filter(e => e.category !== "eco_spin" && e.category !== "compost_withdraw");
+    if (disposals.length > 0) {
+      const latest = disposals[disposals.length - 1];
+      const meta = catMeta[latest.category] || { label: latest.category };
+      document.getElementById("stat-latest-type").textContent = meta.label;
+      document.getElementById("stat-latest-weight").textContent = latest.category === "not_waste" ? "—" : `${latest.weight} g`;
+    } else {
+      document.getElementById("stat-latest-type").textContent = "—";
+      document.getElementById("stat-latest-weight").textContent = "—";
+    }
+
+    document.getElementById("nonwaste-count").textContent = hh.nonWasteCount;
+    document.getElementById("nonwaste-points-lost").textContent = `${hh.nonWasteCount * NONWASTE_PENALTY} pts lost`;
+
+    const spinBtn = document.getElementById("spin-btn");
+    spinBtn.disabled = hh.points < 20;
+
+    document.getElementById("compost-points").textContent = hh.points;
+    document.getElementById("compost-withdrawn").textContent = `${(hh.compostWithdrawnGrams || 0).toLocaleString()} g`;
+
+    document.getElementById("pavement-count").textContent = hh.nonBioCount;
+
+    document.getElementById("life-earned").textContent = hh.totalPointsEarned;
+    document.getElementById("life-spent").textContent = hh.totalPointsSpent;
+    document.getElementById("life-bio").textContent = hh.bioCount;
+    document.getElementById("life-nonbio").textContent = hh.nonBioCount;
+    document.getElementById("life-haz").textContent = hh.hazCount;
+
+    const logBody = document.getElementById("log-body");
+    const emptyNote = document.getElementById("log-empty");
+    logBody.innerHTML = "";
+    if (hh.log.length === 0) {
+      emptyNote.style.display = "block";
+    } else {
+      emptyNote.style.display = "none";
+      [...hh.log].reverse().forEach(e => {
+        const meta = catMeta[e.category] || { label: e.category, tagClass: "nonwaste" };
+        let weightCell;
+        if (e.category === "not_waste") weightCell = "−10 pts";
+        else if (e.category === "eco_spin") weightCell = `${e.label || "Offer"} (−${e.weight} pts)`;
+        else if (e.category === "compost_withdraw") weightCell = `${Math.abs(e.weight)} g withdrawn`;
+        else weightCell = e.weight + " g";
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><span class="clock-time">${formatClockTime(e.secondsAgo)}</span><span class="rel-time">${e.secondsAgo}s ago</span></td>
+          <td><span class="tag ${meta.tagClass}">${meta.label}</span></td>
+          <td>${weightCell}</td>`;
+        logBody.appendChild(tr);
+      });
+    }
+  }
+
+  function spinWheelTo(offerName) {
+    const idx = Math.max(0, spinOffers.indexOf(offerName));
+    const centerAngle = idx * 90 + 45;
+    const desiredMod = (360 - centerAngle + 360) % 360;
+    const currentMod = ((wheelRotation % 360) + 360) % 360;
+    const delta = (desiredMod - currentMod + 360) % 360;
+    wheelRotation += 360 * 5 + delta;
+    document.getElementById("eco-wheel").style.transform = `rotate(${wheelRotation}deg)`;
+  }
+
+  document.getElementById("spin-btn").addEventListener("click", async () => {
+    if (!r4Base || !currentAccount) return;
+    const btn = document.getElementById("spin-btn");
+    const resultBox = document.getElementById("spin-result");
+    btn.disabled = true;
+    btn.textContent = "Spinning...";
+    resultBox.className = "spin-result";
+    resultBox.textContent = "";
+    try {
+      const res = await fetch(`${r4Base}/spin?hh=${encodeURIComponent(currentAccount.householdId)}`, { cache: "no-store" });
+      const data = await res.json();
+      if (data.ok) {
+        spinWheelTo(data.offer);
+        setTimeout(() => {
+          resultBox.className = "spin-result win";
+          resultBox.textContent = `${data.offer} worth ${data.value} pts! Balance: ${data.points}`;
+          btn.textContent = "Spin (−20 pts)";
+          poll();
+        }, 3450);
+        return;
+      } else {
+        resultBox.className = "spin-result err";
+        resultBox.textContent = data.error || "Spin failed";
+      }
+    } catch (err) {
+      resultBox.className = "spin-result err";
+      resultBox.textContent = "Couldn't reach the R4 — check the connection.";
+    }
+    btn.textContent = "Spin (−20 pts)";
+    poll();
+  });
+
+  document.getElementById("withdraw-grams").addEventListener("input", (e) => {
+    const grams = parseInt(e.target.value, 10);
+    const preview = document.getElementById("withdraw-cost-preview");
+    if (!grams || grams <= 0) { preview.textContent = ""; return; }
+    const cost = Math.ceil(grams * 5 / 10);
+    preview.textContent = `Costs ${cost} pts`;
+  });
+
+  document.getElementById("withdraw-btn").addEventListener("click", async () => {
+    if (!r4Base || !currentAccount) return;
+    const gramsInput = document.getElementById("withdraw-grams");
+    const grams = parseInt(gramsInput.value, 10);
+    const resultBox = document.getElementById("withdraw-result");
+    if (!grams || grams <= 0) {
+      resultBox.className = "withdraw-result err";
+      resultBox.textContent = "Enter how many grams of manure you want to withdraw.";
+      return;
+    }
+    const btn = document.getElementById("withdraw-btn");
+    btn.disabled = true;
+    btn.textContent = "Withdrawing...";
+    try {
+      const res = await fetch(`${r4Base}/withdraw?hh=${encodeURIComponent(currentAccount.householdId)}&w=${grams}`, { cache: "no-store" });
+      const data = await res.json();
+      if (data.ok) {
+        resultBox.className = "withdraw-result ok";
+        resultBox.textContent = `Withdrew ${data.withdrawnGrams} g for ${data.cost} pts. New balance: ${data.points}`;
+        gramsInput.value = "";
+        document.getElementById("withdraw-cost-preview").textContent = "";
+      } else {
+        resultBox.className = "withdraw-result err";
+        resultBox.textContent = data.error || "Withdrawal failed";
+      }
+    } catch (err) {
+      resultBox.className = "withdraw-result err";
+      resultBox.textContent = "Couldn't reach the R4 — check the connection.";
+    }
+    btn.disabled = false;
+    btn.textContent = "Withdraw";
+    poll();
+  });
+</script>
+</body>
+</html>
