@@ -424,10 +424,25 @@
     "tonightgamermrjk@gmail.com": { password: "Karthi@161212", name: "Karthi", householdId: "PPM-0001" },
     "prasannakumar.agm1234567890@gmail.com": { password: "Pras7ACooper", name: "Prasanna", householdId: "PPM-1612" },
   };
-  const NONWASTE_PENALTY = 10; // must match the R4 firmware constant
+  const NONWASTE_PENALTY = 10; // only a fallback: the Brain now reports the points really lost
 
   let r4Base = "";
   let pollTimer = null;
+  let polling = false;      // one request in flight at a time: the R4 serves one client at once
+  let pollFails = 0;
+
+  // Every call to the Brain R4 has a hard time limit, so a lost packet can never hang the page.
+  async function r4Fetch(path, ms = 3000) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), ms);
+    try {
+      const res = await fetch(`${r4Base}${path}`, { cache: "no-store", signal: ctl.signal });
+      if (!res.ok) throw new Error("bad response");
+      return await res.json();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   let lastData = null;
   let currentAccount = null; // { name, householdId }
   let wheelRotation = 0;
@@ -468,10 +483,9 @@
 
     document.getElementById("connect-status-text").textContent = "Checking...";
     try {
-      const res = await fetch(`http://${ip}/`, { cache: "no-store" });
-      if (!res.ok) throw new Error("bad response");
-      await res.json();
       r4Base = `http://${ip}`;
+      const probe = await r4Fetch("/", 4000);
+      if (!probe || !probe.households) throw new Error("not a SegreGo brain");
       document.getElementById("connect-status-dot").classList.add("ok");
       document.getElementById("connect-status-text").textContent = "Connected";
       document.getElementById("login-r4-ip-note").textContent = ip;
@@ -502,9 +516,7 @@
       errBox.classList.remove("show");
       document.getElementById("login-password").value = "";
       showScreen("screen-dashboard");
-      if (pollTimer) clearInterval(pollTimer);
-      poll();
-      pollTimer = setInterval(poll, 1500);
+      startPolling();
     } else {
       errBox.classList.add("show");
     }
@@ -513,22 +525,47 @@
   // ---------- Screen 3: Dashboard ----------
   document.getElementById("logout-btn").addEventListener("click", () => {
     currentAccount = null;
-    if (pollTimer) clearInterval(pollTimer);
+    stopPolling();
     document.getElementById("login-email").value = "";
     showScreen("screen-login");
   });
 
+  // Chained polling (next request only after the previous one finished) asks for ONLY this
+  // household (?hh=) = about half the bytes over the R4 Wi-Fi link. Paused while the tab is hidden.
   async function poll() {
-    if (!r4Base || !currentAccount) return;
+    if (!r4Base || !currentAccount || polling) return;
+    polling = true;
     try {
-      const res = await fetch(`${r4Base}/`, { cache: "no-store" });
-      if (!res.ok) throw new Error("bad response");
-      lastData = await res.json();
+      lastData = await r4Fetch(`/?hh=${encodeURIComponent(currentAccount.householdId)}`, 3000);
+      pollFails = 0;
       render();
     } catch (err) {
-      // Silent on the dashboard itself — a transient miss just skips a refresh tick.
+      pollFails++;   // a transient miss just skips this refresh
+    } finally {
+      polling = false;
     }
   }
+
+  function scheduleNextPoll() {
+    clearTimeout(pollTimer);
+    if (!currentAccount) return;
+    const gap = document.hidden ? 3000 : (pollFails > 2 ? 2000 : 800);
+    pollTimer = setTimeout(async () => { await poll(); scheduleNextPoll(); }, gap);
+  }
+
+  function startPolling() {
+    stopPolling();
+    poll().finally(scheduleNextPoll);
+  }
+
+  function stopPolling() {
+    clearTimeout(pollTimer);
+    pollTimer = null;
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && currentAccount) { poll(); }
+  });
 
   function formatClockTime(secondsAgo) {
     const t = new Date(Date.now() - secondsAgo * 1000);
@@ -552,7 +589,8 @@
     }
 
     document.getElementById("hero-points").textContent = hh.points;
-    document.getElementById("stat-weight").textContent = `${hh.weightSincePowerOn.toLocaleString()} g`;
+    const totalG = (hh.totalGrams !== undefined ? hh.totalGrams : hh.weightSincePowerOn) || 0;
+    document.getElementById("stat-weight").textContent = `${totalG.toLocaleString()} g`;
 
     const disposals = hh.log.filter(e => e.category !== "eco_spin" && e.category !== "compost_withdraw");
     if (disposals.length > 0) {
@@ -566,7 +604,8 @@
     }
 
     document.getElementById("nonwaste-count").textContent = hh.nonWasteCount;
-    document.getElementById("nonwaste-points-lost").textContent = `${hh.nonWasteCount * NONWASTE_PENALTY} pts lost`;
+    const lost = (hh.nonWastePointsLost !== undefined) ? hh.nonWastePointsLost : hh.nonWasteCount * NONWASTE_PENALTY;
+    document.getElementById("nonwaste-points-lost").textContent = `${lost} pts lost`;
 
     const spinBtn = document.getElementById("spin-btn");
     spinBtn.disabled = hh.points < 20;
@@ -592,7 +631,7 @@
       [...hh.log].reverse().forEach(e => {
         const meta = catMeta[e.category] || { label: e.category, tagClass: "nonwaste" };
         let weightCell;
-        if (e.category === "not_waste") weightCell = "−10 pts";
+        if (e.category === "not_waste") weightCell = `−${e.weight} pts`;
         else if (e.category === "eco_spin") weightCell = `${e.label || "Offer"} (−${e.weight} pts)`;
         else if (e.category === "compost_withdraw") weightCell = `${Math.abs(e.weight)} g withdrawn`;
         else weightCell = e.weight + " g";
@@ -625,8 +664,7 @@
     resultBox.className = "spin-result";
     resultBox.textContent = "";
     try {
-      const res = await fetch(`${r4Base}/spin?hh=${encodeURIComponent(currentAccount.householdId)}`, { cache: "no-store" });
-      const data = await res.json();
+      const data = await r4Fetch(`/spin?hh=${encodeURIComponent(currentAccount.householdId)}`, 5000);
       if (data.ok) {
         spinWheelTo(data.offer);
         setTimeout(() => {
@@ -670,8 +708,7 @@
     btn.disabled = true;
     btn.textContent = "Withdrawing...";
     try {
-      const res = await fetch(`${r4Base}/withdraw?hh=${encodeURIComponent(currentAccount.householdId)}&w=${grams}`, { cache: "no-store" });
-      const data = await res.json();
+      const data = await r4Fetch(`/withdraw?hh=${encodeURIComponent(currentAccount.householdId)}&w=${grams}`, 5000);
       if (data.ok) {
         resultBox.className = "withdraw-result ok";
         resultBox.textContent = `Withdrew ${data.withdrawnGrams} g for ${data.cost} pts. New balance: ${data.points}`;
